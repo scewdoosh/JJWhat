@@ -2,18 +2,27 @@ package com.cosanostra.jwhat;
 
 import com.cosanostra.jwhat.exceptions.ClaimValidationException;
 import com.cosanostra.jwhat.exceptions.InvalidTokenException;
+import com.cosanostra.jwhat.exceptions.NotBeforeException;
 import com.cosanostra.jwhat.exceptions.TokenExpiredException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
 
 import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
 import java.util.Date;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * jsonwebtoken.js-style facade over jjwt.
+ * HMAC only for now (HS256 default, HS384/HS512 via {@link JWTOptions#getAlgorithm()}).
+ */
 public class JWT {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    // ── SIGN ────────────────────────────────────────────────────────────
 
     public static String sign(Map<String, Object> payload, String secret) {
         if (payload == null) throw new InvalidTokenException("payload cannot be null");
@@ -37,7 +46,8 @@ public class JWT {
         if (payload == null) throw new InvalidTokenException("payload cannot be null");
         if (secret == null) throw new InvalidTokenException("secret cannot be null");
 
-        SecretKey key = buildKey(secret);
+        Algorithm algorithm = Algorithm.fromString(options != null ? options.getAlgorithm() : null);
+        SecretKey key = buildKey(secret, algorithm);
 
         var builder = Jwts.builder()
                 .claims(payload)
@@ -73,6 +83,8 @@ public class JWT {
         return builder.compact();
     }
 
+    // ── VERIFY ──────────────────────────────────────────────────────────
+
     public static Map<String, Object> verify(String token, String secret) {
         if (token == null) throw new InvalidTokenException("token cannot be null");
         if (secret == null) throw new InvalidTokenException("secret cannot be null");
@@ -95,30 +107,49 @@ public class JWT {
         if (token == null) throw new InvalidTokenException("token cannot be null");
         if (secret == null) throw new InvalidTokenException("secret cannot be null");
 
+        // NOTE: the algorithm here MUST match what was used to sign the token —
+        // just like jsonwebtoken.js, we don't try to auto-detect it from the token
+        // itself (trusting the token's own "alg" header is exactly how
+        // algorithm-confusion attacks happen).
+        Algorithm algorithm = Algorithm.fromString(options != null ? options.getAlgorithm() : null);
+        SecretKey key = buildKey(secret, algorithm);
+
+        var parserBuilder = Jwts.parser().verifyWith(key);
+
+        if (options != null) {
+            if (options.getIssuer() != null)
+                parserBuilder.requireIssuer(options.getIssuer());
+
+            if (options.getAudience() != null)
+                parserBuilder.requireAudience(options.getAudience());
+
+            if (options.getSubject() != null)
+                parserBuilder.requireSubject(options.getSubject());
+
+            if (options.getLeeway() > 0)
+                parserBuilder.clockSkewSeconds(options.getLeeway());
+        }
+
+        var parser = parserBuilder.build();
+
         try {
-            SecretKey key = buildKey(secret);
-
-            var parser = Jwts.parser()
-                    .verifyWith(key);
-
-            if (options != null) {
-
-                if (options.getIssuer() != null)
-                    parser.requireIssuer(options.getIssuer());
-
-                if (options.getAudience() != null)
-                    parser.requireAudience(options.getAudience());
-
-                if (options.getSubject() != null)
-                    parser.requireSubject(options.getSubject());
-            }
-
-            return parser.build()
-                    .parseSignedClaims(token)
-                    .getPayload();
+            var jws = parser.parseSignedClaims(token);
+            checkAlgorithm(jws.getHeader().getAlgorithm(), algorithm);
+            return jws.getPayload();
 
         } catch (io.jsonwebtoken.ExpiredJwtException e) {
+            if (options != null && options.isIgnoreExpiration()) {
+                checkAlgorithm(e.getHeader().getAlgorithm(), algorithm);
+                return e.getClaims();
+            }
             throw new TokenExpiredException("TokenExpiredError: " + e.getMessage());
+
+        } catch (io.jsonwebtoken.PrematureJwtException e) {
+            if (options != null && options.isIgnoreNotBefore()) {
+                checkAlgorithm(e.getHeader().getAlgorithm(), algorithm);
+                return e.getClaims();
+            }
+            throw new NotBeforeException("NotBeforeError: " + e.getMessage());
 
         } catch (io.jsonwebtoken.security.SecurityException |
                  io.jsonwebtoken.MalformedJwtException e) {
@@ -128,12 +159,36 @@ public class JWT {
                  io.jsonwebtoken.IncorrectClaimException e) {
             throw new ClaimValidationException("ClaimValidationError: " + e.getMessage());
 
+        } catch (InvalidTokenException e) {
+            throw e; // e.g. from checkAlgorithm(), don't re-wrap
+
         } catch (Exception e) {
             throw new InvalidTokenException("JWTError: " + e.getMessage());
         }
     }
 
+    /** Same as {@link #verify(String, String)} but wraps the result in a typed {@link Claims}. */
+    public static Claims verifyAsClaims(String token, String secret) {
+        return Claims.of(verify(token, secret));
+    }
+
+    /** Same as {@link #verify(String, String, JWTOptions)} but wraps the result in a typed {@link Claims}. */
+    public static Claims verifyAsClaims(String token, String secret, JWTOptions options) {
+        return Claims.of(verify(token, secret, options));
+    }
+
+    // ── DECODE (no signature verification) ─────────────────────────────
+
     public static Map<String, Object> decode(String token) {
+        return decodeComplete(token).getPayload();
+    }
+
+    /**
+     * Decodes header, payload, and raw signature without verifying anything —
+     * equivalent to {@code jwt.decode(token, {complete: true})} in jsonwebtoken.js.
+     * Never use this output for auth decisions; use {@link #verify} instead.
+     */
+    public static DecodedJWT decodeComplete(String token) {
         if (token == null) throw new InvalidTokenException("token cannot be null");
         if (token.isEmpty()) throw new InvalidTokenException("token cannot be empty");
 
@@ -143,12 +198,13 @@ public class JWT {
             if (parts.length != 3)
                 throw new InvalidTokenException("JsonWebTokenError: invalid token structure");
 
-            String payload = new String(
-                java.util.Base64.getUrlDecoder().decode(parts[1])
-            );
+            String headerJson = new String(java.util.Base64.getUrlDecoder().decode(parts[0]));
+            String payloadJson = new String(java.util.Base64.getUrlDecoder().decode(parts[1]));
 
-            return new ObjectMapper()
-                    .readValue(payload, new TypeReference<Map<String, Object>>() {});
+            Map<String, Object> header = MAPPER.readValue(headerJson, new TypeReference<Map<String, Object>>() {});
+            Map<String, Object> payload = MAPPER.readValue(payloadJson, new TypeReference<Map<String, Object>>() {});
+
+            return new DecodedJWT(header, payload, parts[2]);
 
         } catch (InvalidTokenException e) {
             throw e;
@@ -158,13 +214,38 @@ public class JWT {
         }
     }
 
-    private static SecretKey buildKey(byte[] secret) {
-        if (secret.length < 32) {
-            byte[] padded = new byte[32];
-            System.arraycopy(secret, 0, padded, 0, secret.length);
-            return Keys.hmacShaKeyFor(padded);
+    // ── internals ───────────────────────────────────────────────────────
+
+    /**
+     * Builds an HMAC key for the given algorithm.
+     * <p>
+     * BUG FIX: the previous implementation zero-padded secrets shorter than 32
+     * bytes to reach a "valid" length. That doesn't add entropy — it silently
+     * turns a weak secret into a key that merely passes a length check, which
+     * is worse than failing loudly. We now reject secrets that are too short
+     * for the chosen algorithm, matching how jsonwebtoken.js / jjwt itself behave.
+     */
+    private static SecretKey buildKey(byte[] secret, Algorithm algorithm) {
+        if (secret.length < algorithm.minKeyBytes()) {
+            throw new InvalidTokenException(
+                    "WeakKeyError: secret must be at least " + algorithm.minKeyBytes()
+                            + " bytes (" + (algorithm.minKeyBytes() * 8) + " bits) for " + algorithm.name()
+                            + ", got " + secret.length + " bytes");
         }
-        return Keys.hmacShaKeyFor(secret);
+        return new SecretKeySpec(secret, algorithm.jcaName());
+    }
+
+    /**
+     * BUG FIX: previously nothing checked that the token's actual "alg" header
+     * matched the algorithm the caller expected — a token signed with a
+     * different (but still valid-looking) HMAC variant would silently verify.
+     */
+    private static void checkAlgorithm(String actualAlg, Algorithm expected) {
+        if (actualAlg == null || !actualAlg.equalsIgnoreCase(expected.name())) {
+            throw new InvalidTokenException(
+                    "JsonWebTokenError: unexpected algorithm '" + actualAlg
+                            + "', expected '" + expected.name() + "'");
+        }
     }
 
     private static Date parseTime(String time) {
