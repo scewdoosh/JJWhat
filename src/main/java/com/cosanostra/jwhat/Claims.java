@@ -21,38 +21,84 @@ public class Claims {
 
     private final Map<String, Object> data;
 
+    /**
+     * Constructs a new {@code Claims} wrapper around the provided payload map.
+     *
+     * @param data The payload claims map (can be null or empty).
+     */
     public Claims(Map<String, Object> data) {
         this.data = data;
     }
 
+    /**
+     * Convenience factory method to wrap a claims map in a {@code Claims} instance.
+     *
+     * @param data The payload claims map.
+     * @return A new {@code Claims} instance wrapping the map.
+     */
     public static Claims of(Map<String, Object> data) {
         return new Claims(data);
     }
 
+    /**
+     * Returns the "iss" (Issuer) claim value.
+     *
+     * @return The issuer string, or {@code null} if not present.
+     */
     public String getIssuer() {
         return getString("iss");
     }
 
+    /**
+     * Returns the "sub" (Subject) claim value.
+     *
+     * @return The subject string, or {@code null} if not present.
+     */
     public String getSubject() {
         return getString("sub");
     }
 
+    /**
+     * Returns the "aud" (Audience) claim value.
+     *
+     * @return The audience string, or {@code null} if not present.
+     */
     public String getAudience() {
         return getString("aud");
     }
 
+    /**
+     * Returns the "jti" (JWT ID) claim value.
+     *
+     * @return The JWT ID string, or {@code null} if not present.
+     */
     public String getJwtId() {
         return getString("jti");
     }
 
+    /**
+     * Returns the "exp" (Expiration Time) claim as a {@link Date}.
+     *
+     * @return The expiration date, or {@code null} if not present.
+     */
     public Date getExpiration() {
         return getDate("exp");
     }
 
+    /**
+     * Returns the "nbf" (Not Before) claim as a {@link Date}.
+     *
+     * @return The not-before date, or {@code null} if not present.
+     */
     public Date getNotBefore() {
         return getDate("nbf");
     }
 
+    /**
+     * Returns the "iat" (Issued At) claim as a {@link Date}.
+     *
+     * @return The issued-at date, or {@code null} if not present.
+     */
     public Date getIssuedAt() {
         return getDate("iat");
     }
@@ -75,6 +121,12 @@ public class Claims {
         return type.cast(value);
     }
 
+    /**
+     * Checks if a specific claim key is present in the payload.
+     *
+     * @param key The claim key name to check.
+     * @return {@code true} if the claim key exists, {@code false} otherwise.
+     */
     public boolean has(String key) {
         return data.containsKey(key);
     }
