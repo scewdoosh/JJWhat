@@ -24,24 +24,58 @@ public class JWT {
 
     // ── SIGN ────────────────────────────────────────────────────────────
 
+    /**
+     * Signs the given payload with a String secret using default options (HS256).
+     *
+     * @param payload The map of claims to include in the token payload.
+     * @param secret  The secret key used to sign the token.
+     * @return The signed Compact JWT string.
+     * @throws InvalidTokenException If payload or secret is null.
+     */
     public static String sign(Map<String, Object> payload, String secret) {
         if (payload == null) throw new InvalidTokenException("payload cannot be null");
         if (secret == null) throw new InvalidTokenException("secret cannot be null");
         return sign(payload, secret.getBytes(), null);
     }
 
+    /**
+     * Signs the given payload with a String secret and custom signing options.
+     *
+     * @param payload The map of claims to include in the token payload.
+     * @param secret  The secret key used to sign the token.
+     * @param options Additional options (algorithm, issuer, subject, expiration, etc.).
+     * @return The signed Compact JWT string.
+     * @throws InvalidTokenException If payload or secret is null.
+     */
     public static String sign(Map<String, Object> payload, String secret, JWTOptions options) {
         if (payload == null) throw new InvalidTokenException("payload cannot be null");
         if (secret == null) throw new InvalidTokenException("secret cannot be null");
         return sign(payload, secret.getBytes(), options);
     }
 
+    /**
+     * Signs the given payload with a byte-array secret using default options (HS256).
+     *
+     * @param payload The map of claims to include in the token payload.
+     * @param secret  The secret key bytes used to sign the token.
+     * @return The signed Compact JWT string.
+     * @throws InvalidTokenException If payload or secret is null.
+     */
     public static String sign(Map<String, Object> payload, byte[] secret) {
         if (payload == null) throw new InvalidTokenException("payload cannot be null");
         if (secret == null) throw new InvalidTokenException("secret cannot be null");
         return sign(payload, secret, null);
     }
 
+    /**
+     * Signs the given payload with a byte-array secret and custom signing options.
+     *
+     * @param payload The map of claims to include in the token payload.
+     * @param secret  The secret key bytes used to sign the token.
+     * @param options Additional options (algorithm, issuer, subject, expiration, etc.).
+     * @return The signed Compact JWT string.
+     * @throws InvalidTokenException If payload or secret is null.
+     */
     public static String sign(Map<String, Object> payload, byte[] secret, JWTOptions options) {
         if (payload == null) throw new InvalidTokenException("payload cannot be null");
         if (secret == null) throw new InvalidTokenException("secret cannot be null");
@@ -85,24 +119,66 @@ public class JWT {
 
     // ── VERIFY ──────────────────────────────────────────────────────────
 
+    /**
+     * Verifies a signed JWT using a String secret and returns its payload claims.
+     *
+     * @param token  The compact JWT string to verify.
+     * @param secret The secret key expected to have signed the token.
+     * @return The payload map containing all claims.
+     * @throws TokenExpiredException If the token has expired.
+     * @throws InvalidTokenException If the signature or structure is invalid.
+     */
     public static Map<String, Object> verify(String token, String secret) {
         if (token == null) throw new InvalidTokenException("token cannot be null");
         if (secret == null) throw new InvalidTokenException("secret cannot be null");
         return verify(token, secret.getBytes(), null);
     }
 
+    /**
+     * Verifies a signed JWT using a String secret and options (leeway, required claims, algorithm).
+     *
+     * @param token   The compact JWT string to verify.
+     * @param secret  The secret key expected to have signed the token.
+     * @param options Expected requirements (issuer, audience, leeway, ignore expiration).
+     * @return The payload map containing all claims.
+     * @throws TokenExpiredException     If the token has expired and ignoreExpiration is false.
+     * @throws NotBeforeException        If the token is used before its "nbf" time.
+     * @throws ClaimValidationException If required claims (issuer, audience, etc.) do not match.
+     * @throws InvalidTokenException     If signature, algorithm, or structure is invalid.
+     */
     public static Map<String, Object> verify(String token, String secret, JWTOptions options) {
         if (token == null) throw new InvalidTokenException("token cannot be null");
         if (secret == null) throw new InvalidTokenException("secret cannot be null");
         return verify(token, secret.getBytes(), options);
     }
 
+    /**
+     * Verifies a signed JWT using a byte-array secret and returns its payload claims.
+     *
+     * @param token  The compact JWT string to verify.
+     * @param secret The secret key bytes expected to have signed the token.
+     * @return The payload map containing all claims.
+     * @throws TokenExpiredException If the token has expired.
+     * @throws InvalidTokenException If the signature or structure is invalid.
+     */
     public static Map<String, Object> verify(String token, byte[] secret) {
         if (token == null) throw new InvalidTokenException("token cannot be null");
         if (secret == null) throw new InvalidTokenException("secret cannot be null");
         return verify(token, secret, null);
     }
 
+    /**
+     * Verifies a signed JWT using a byte-array secret and custom validation options.
+     *
+     * @param token   The compact JWT string to verify.
+     * @param secret  The secret key bytes expected to have signed the token.
+     * @param options Expected requirements (issuer, audience, leeway, ignore expiration).
+     * @return The payload map containing all claims.
+     * @throws TokenExpiredException     If the token has expired and ignoreExpiration is false.
+     * @throws NotBeforeException        If the token is used before its "nbf" time.
+     * @throws ClaimValidationException If required claims (issuer, audience, etc.) do not match.
+     * @throws InvalidTokenException     If signature, algorithm, or structure is invalid.
+     */
     public static Map<String, Object> verify(String token, byte[] secret, JWTOptions options) {
         if (token == null) throw new InvalidTokenException("token cannot be null");
         if (secret == null) throw new InvalidTokenException("secret cannot be null");
@@ -179,6 +255,12 @@ public class JWT {
 
     // ── DECODE (no signature verification) ─────────────────────────────
 
+    /**
+     * Decodes and returns the payload claims of a JWT without verifying its signature.
+     *
+     * @param token The compact JWT string to decode.
+     * @return The payload map containing all claims.
+     */
     public static Map<String, Object> decode(String token) {
         return decodeComplete(token).getPayload();
     }
