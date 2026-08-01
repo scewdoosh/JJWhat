@@ -75,7 +75,7 @@
         </plugins>
     </build>
 
-    <url>https://github.com/scewdoosh/JJWhat</url>
+    <url>https://github.com/scewdoosh/JWhat</url>
 
     <licenses>
         <license>
@@ -92,8 +92,8 @@
     </developers>
 
     <scm>
-        <connection>scm:git:https://github.com/scewdoosh/JJWhat.git</connection>
-        <developerConnection>scm:git:ssh://git@github.com/scewdoosh/JJWhat.git</developerConnection>
-        <url>https://github.com/scewdoosh/JJWhat</url>
+        <connection>scm:git:https://github.com/scewdoosh/JWhat.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/scewdoosh/JWhat.git</developerConnection>
+        <url>https://github.com/scewdoosh/JWhat</url>
     </scm>
 </project>
