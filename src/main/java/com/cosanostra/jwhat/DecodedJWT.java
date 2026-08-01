@@ -18,16 +18,33 @@ public class DecodedJWT {
     private final Map<String, Object> payload;
     private final String signature;
 
+    /**
+     * Constructs a new {@code DecodedJWT} containing the decoded parts of a JWT token.
+     *
+     * @param header    The decoded JSON header as a key-value map.
+     * @param payload   The decoded JSON payload (claims) as a key-value map.
+     * @param signature The raw base64url-encoded signature string.
+     */
     public DecodedJWT(Map<String, Object> header, Map<String, Object> payload, String signature) {
         this.header = header;
         this.payload = payload;
         this.signature = signature;
     }
 
+    /**
+     * Returns the decoded token header map containing metadata (e.g., "alg", "typ").
+     *
+     * @return The header map.
+     */
     public Map<String, Object> getHeader() {
         return header;
     }
 
+    /**
+     * Returns the decoded token payload map containing standard and custom claims.
+     *
+     * @return The payload claims map.
+     */
     public Map<String, Object> getPayload() {
         return payload;
     }
